@@ -1,0 +1,196 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// USER & AUTHENTICATION
+// ============================================
+
+enum UserRole {
+  ADMIN
+  EDITOR
+  MEMBER
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  password      String    // bcrypt hashed
+  name          String?
+  role          UserRole  @default(MEMBER)
+  emailVerified DateTime?
+  image         String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  accounts      Account[]
+  sessions      Session[]
+  incidents     Incident[]
+  events        Event[]
+  pages         Page[]
+
+  @@map("users")
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@map("accounts")
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("sessions")
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+  @@map("verification_tokens")
+}
+
+// ============================================
+// SETTINGS
+// ============================================
+
+model Settings {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  config    Json     // Flexible JSON für Farben, Module, Social Links, etc.
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+// ============================================
+// INCIDENTS (Einsätze)
+// ============================================
+
+enum IncidentType {
+  FIRE              // Brand
+  RESCUE            // Rettung
+  TECHNICAL         // Technische Hilfeleistung
+  HAZMAT            // Gefahrgut
+  MEDICAL           // Medizinischer Notfall
+  TRAINING          // Übung
+  OTHER             // Sonstiges
+}
+
+model Incident {
+  id          String       @id @default(cuid())
+  title       String
+  slug        String       @unique
+  date        DateTime
+  location    String?
+  coords      Json?        // {lat: number, lng: number}
+  images      Json?        // Array von Bild-URLs
+  description String?      @db.Text
+  type        IncidentType @default(OTHER)
+  published   Boolean      @default(false)
+
+  authorId    String?
+  author      User?        @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([slug])
+  @@index([date])
+  @@index([published])
+  @@map("incidents")
+}
+
+// ============================================
+// EVENTS (Veranstaltungen)
+// ============================================
+
+enum EventType {
+  CONCERT           // Konzert
+  FESTIVAL          // Fest
+  COMPETITION       // Wettbewerb
+  MEETING           // Versammlung
+  TRAINING          // Training
+  SOCIAL            // Gesellschaftlicher Anlass
+  OTHER             // Sonstiges
+}
+
+model Event {
+  id          String    @id @default(cuid())
+  title       String
+  slug        String    @unique
+  date        DateTime
+  endDate     DateTime?
+  location    String?
+  coords      Json?     // {lat: number, lng: number}
+  images      Json?     // Array von Bild-URLs
+  description String?   @db.Text
+  type        EventType @default(OTHER)
+  published   Boolean   @default(false)
+
+  authorId    String?
+  author      User?     @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@index([slug])
+  @@index([date])
+  @@index([published])
+  @@map("events")
+}
+
+// ============================================
+// DYNAMIC PAGES
+// ============================================
+
+model Page {
+  id          String   @id @default(cuid())
+  title       String
+  slug        String   @unique
+  content     String   @db.Text
+  metaTitle   String?
+  metaDescription String? @db.Text
+  published   Boolean  @default(false)
+
+  authorId    String?
+  author      User?    @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([slug])
+  @@index([published])
+  @@map("pages")
+}
